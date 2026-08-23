@@ -1,10 +1,23 @@
-// ignore_for_file: deprecated_member_use, unused_field
+// ignore_for_file: unnecessary_import, deprecated_member_use, unused_field
 
-import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+class SelectedImageData {
+  final String path;
+  final String name;
+  final Uint8List bytes;
+
+  SelectedImageData({
+    required this.path,
+    required this.name,
+    required this.bytes,
+  });
+}
 
 class AddProductScreen extends StatefulWidget {
   const AddProductScreen({super.key});
@@ -20,20 +33,29 @@ class _AddProductScreenState extends State<AddProductScreen> {
 
   // Form State
   String _productType = 'physical'; // 'physical' or 'digital'
+  String _selectedCategory = 'Footwear'; // Default category
+  final List<String> _categories = [
+    'Footwear',
+    'Clothing',
+    'Electronics',
+    'Digital Goods',
+    'Accessories',
+    'General',
+  ];
+
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
   final TextEditingController _priceController = TextEditingController();
   final TextEditingController _discountPriceController = TextEditingController();
   final TextEditingController _stockController = TextEditingController(text: '1');
-  
+
   // Dynamic Product Link
   String _generatedLink = '';
-  
-  // Media Files picked from Mobile Phone Gallery
-  final List<File> _selectedImages = [];
-  File? _selectedVideo;
-  File? _digitalProductFile; // For digital downloads (PDFs, ZIPs, etc.)
-  
+
+  // Media Files picked from Gallery
+  final List<SelectedImageData> _selectedImages = [];
+  XFile? _selectedVideo;
+
   bool _isLoading = false;
 
   @override
@@ -42,7 +64,16 @@ class _AddProductScreenState extends State<AddProductScreen> {
     _generateUniqueShareLink();
   }
 
-  /// Auto-generates a unique shareable link for this product
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _priceController.dispose();
+    _discountPriceController.dispose();
+    _stockController.dispose();
+    super.dispose();
+  }
+
   void _generateUniqueShareLink() {
     final randomCode = Random().nextInt(900000) + 100000;
     setState(() {
@@ -50,21 +81,33 @@ class _AddProductScreenState extends State<AddProductScreen> {
     });
   }
 
-  /// Pick multiple images from device gallery
+  double? _parsePriceString(String text) {
+    final cleaned = text.replaceAll(',', '').trim();
+    return double.tryParse(cleaned);
+  }
+
   Future<void> _pickImagesFromGallery() async {
     try {
       final List<XFile> images = await _picker.pickMultiImage(imageQuality: 80);
       if (images.isNotEmpty) {
-        setState(() {
-          _selectedImages.addAll(images.map((x) => File(x.path)));
-        });
+        for (var image in images) {
+          final bytes = await image.readAsBytes();
+          setState(() {
+            _selectedImages.add(
+              SelectedImageData(
+                path: image.path,
+                name: image.name,
+                bytes: bytes,
+              ),
+            );
+          });
+        }
       }
     } catch (e) {
       _showSnackBar('Error selecting images: $e', isError: true);
     }
   }
 
-  /// Pick a short product video from device gallery
   Future<void> _pickVideoFromGallery() async {
     try {
       final XFile? video = await _picker.pickVideo(
@@ -73,7 +116,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
       );
       if (video != null) {
         setState(() {
-          _selectedVideo = File(video.path);
+          _selectedVideo = video;
         });
       }
     } catch (e) {
@@ -81,7 +124,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
     }
   }
 
-  /// Upload files to Supabase Storage and Save Product Record
   Future<void> _publishProduct() async {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedImages.isEmpty) {
@@ -89,60 +131,82 @@ class _AddProductScreenState extends State<AddProductScreen> {
       return;
     }
 
+    final double? parsedPrice = _parsePriceString(_priceController.text);
+    if (parsedPrice == null) {
+      _showSnackBar('Please enter a valid numeric price', isError: true);
+      return;
+    }
+
+    double? parsedDiscountPrice;
+    if (_discountPriceController.text.trim().isNotEmpty) {
+      parsedDiscountPrice = _parsePriceString(_discountPriceController.text);
+      if (parsedDiscountPrice == null) {
+        _showSnackBar('Please enter a valid numeric discount price', isError: true);
+        return;
+      }
+    }
+
     setState(() => _isLoading = true);
 
     try {
       final userId = _supabase.auth.currentUser?.id;
-      
-      // Fetch user's store ID (Assuming store exists)
-      final storeResponse = await _supabase
+
+      final List<dynamic> storeResponse = await _supabase
           .from('stores')
           .select('id')
           .eq('owner_id', userId ?? '')
-          .maybeSingle();
+          .limit(1);
 
-      final String storeId = storeResponse != null ? storeResponse['id'] : '00000000-0000-0000-0000-000000000000';
+      final String storeId = storeResponse.isNotEmpty
+          ? storeResponse.first['id']
+          : '00000000-0000-0000-0000-000000000000';
 
-      // 1. Upload Images to Storage
+      // 1. Upload Images
       final List<String> imageUrls = [];
       for (int i = 0; i < _selectedImages.length; i++) {
-        final file = _selectedImages[i];
-        final fileExt = file.path.split('.').last;
+        final imageData = _selectedImages[i];
+        final fileExt = imageData.name.contains('.') ? imageData.name.split('.').last : 'jpg';
         final fileName = '${DateTime.now().millisecondsSinceEpoch}_$i.$fileExt';
-        
-        await _supabase.storage.from('product-media').upload('images/$fileName', file);
+
+        await _supabase.storage
+            .from('product-media')
+            .uploadBinary('images/$fileName', imageData.bytes);
+
         final publicUrl = _supabase.storage.from('product-media').getPublicUrl('images/$fileName');
         imageUrls.add(publicUrl);
       }
 
-      // 2. Upload Video to Storage (if selected)
+      // 2. Upload Video
       String? videoUrl;
       if (_selectedVideo != null) {
-        final fileExt = _selectedVideo!.path.split('.').last;
+        final videoBytes = await _selectedVideo!.readAsBytes();
+        final fileExt = _selectedVideo!.name.contains('.') ? _selectedVideo!.name.split('.').last : 'mp4';
         final fileName = '${DateTime.now().millisecondsSinceEpoch}_video.$fileExt';
-        
-        await _supabase.storage.from('product-media').upload('videos/$fileName', _selectedVideo!);
+
+        await _supabase.storage
+            .from('product-media')
+            .uploadBinary('videos/$fileName', videoBytes);
+
         videoUrl = _supabase.storage.from('product-media').getPublicUrl('videos/$fileName');
       }
 
-      // 3. Insert Main Product Record into PostgreSQL
+      // 3. Insert Product (Category included)
       final productRecord = await _supabase.from('products').insert({
         'store_id': storeId,
         'title': _titleController.text.trim(),
         'description': _descriptionController.text.trim(),
+        'category': _selectedCategory, // Fixed: Added category column
         'product_type': _productType,
-        'price': double.parse(_priceController.text.trim()),
-        'discount_price': _discountPriceController.text.isNotEmpty 
-            ? double.parse(_discountPriceController.text.trim()) 
-            : null,
-        'stock_quantity': _productType == 'digital' ? 9999 : int.parse(_stockController.text.trim()),
+        'price': parsedPrice,
+        'discount_price': parsedDiscountPrice,
+        'stock_quantity': _productType == 'digital' ? 9999 : int.tryParse(_stockController.text.trim()) ?? 0,
         'share_link': _generatedLink,
         'is_active': true,
       }).select().single();
 
       final String productId = productRecord['id'];
 
-      // 4. Insert Image URL Records
+      // 4. Insert Images
       for (int i = 0; i < imageUrls.length; i++) {
         await _supabase.from('product_images').insert({
           'product_id': productId,
@@ -151,7 +215,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
         });
       }
 
-      // 5. Insert Video URL Record (if available)
+      // 5. Insert Video
       if (videoUrl != null) {
         await _supabase.from('product_videos').insert({
           'product_id': productId,
@@ -203,7 +267,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  // 1. PRODUCT TYPE SELECTION (Physical vs Digital)
                   const Text(
                     'Product Type',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -234,7 +297,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // 2. GALLERY MEDIA PICKER (Images & Video)
                   const Text(
                     'Product Media (From Phone Gallery)',
                     style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
@@ -245,7 +307,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     child: ListView(
                       scrollDirection: Axis.horizontal,
                       children: [
-                        // Add Image Button
                         GestureDetector(
                           onTap: _pickImagesFromGallery,
                           child: Container(
@@ -267,7 +328,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ),
                         ),
 
-                        // Add Video Button
                         GestureDetector(
                           onTap: _pickVideoFromGallery,
                           child: Container(
@@ -295,8 +355,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                           ),
                         ),
 
-                        // Display Picked Image Thumbnails
-                        ..._selectedImages.map((file) => Stack(
+                        ..._selectedImages.map((img) => Stack(
                               children: [
                                 Container(
                                   width: 90,
@@ -304,8 +363,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   margin: const EdgeInsets.only(right: 8),
                                   decoration: BoxDecoration(
                                     borderRadius: BorderRadius.circular(12),
-                                    image: DecorationImage(
-                                      image: FileImage(file),
+                                  ),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(12),
+                                    child: Image.memory(
+                                      img.bytes,
                                       fit: BoxFit.cover,
                                     ),
                                   ),
@@ -314,7 +376,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                                   top: 4,
                                   right: 12,
                                   child: GestureDetector(
-                                    onTap: () => setState(() => _selectedImages.remove(file)),
+                                    onTap: () => setState(() => _selectedImages.remove(img)),
                                     child: const CircleAvatar(
                                       radius: 10,
                                       backgroundColor: Colors.red,
@@ -329,7 +391,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   const SizedBox(height: 24),
 
-                  // 3. PRODUCT DETAILS
                   TextFormField(
                     controller: _titleController,
                     decoration: const InputDecoration(
@@ -337,7 +398,22 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       hintText: 'e.g., Nike Air Force 1 or Python Programming Course',
                       border: OutlineInputBorder(),
                     ),
-                    validator: (v) => v!.isEmpty ? 'Title is required' : null,
+                    validator: (v) => (v == null || v.trim().isEmpty) ? 'Title is required' : null,
+                  ),
+                  const SizedBox(height: 16),
+
+                  DropdownButtonFormField<String>(
+                    value: _selectedCategory,
+                    decoration: const InputDecoration(
+                      labelText: 'Category',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _categories
+                        .map((cat) => DropdownMenuItem(value: cat, child: Text(cat)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) setState(() => _selectedCategory = val);
+                    },
                   ),
                   const SizedBox(height: 16),
 
@@ -352,31 +428,46 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // Pricing & Stock
                   Row(
                     children: [
                       Expanded(
                         child: TextFormField(
                           controller: _priceController,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                          ],
                           decoration: const InputDecoration(
                             labelText: 'Price (₦)',
                             prefixText: '₦ ',
                             border: OutlineInputBorder(),
                           ),
-                          validator: (v) => v!.isEmpty ? 'Price is required' : null,
+                          validator: (v) {
+                            if (v == null || v.trim().isEmpty) return 'Price is required';
+                            if (_parsePriceString(v) == null) return 'Invalid price format';
+                            return null;
+                          },
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: TextFormField(
                           controller: _discountPriceController,
-                          keyboardType: TextInputType.number,
+                          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                          inputFormatters: [
+                            FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
+                          ],
                           decoration: const InputDecoration(
                             labelText: 'Discount Price (₦)',
                             prefixText: '₦ ',
                             border: OutlineInputBorder(),
                           ),
+                          validator: (v) {
+                            if (v != null && v.trim().isNotEmpty && _parsePriceString(v) == null) {
+                              return 'Invalid price format';
+                            }
+                            return null;
+                          },
                         ),
                       ),
                     ],
@@ -387,15 +478,21 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     TextFormField(
                       controller: _stockController,
                       keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       decoration: const InputDecoration(
                         labelText: 'Available Stock Quantity',
                         border: OutlineInputBorder(),
                       ),
+                      validator: (v) {
+                        if (_productType == 'physical' && (v == null || v.trim().isEmpty)) {
+                          return 'Stock quantity is required';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 16),
                   ],
 
-                  // 4. GENERATED SHARE LINK PREVIEW
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
@@ -435,7 +532,6 @@ class _AddProductScreenState extends State<AddProductScreen> {
                   ),
                   const SizedBox(height: 28),
 
-                  // PUBLISH BUTTON
                   ElevatedButton(
                     onPressed: _publishProduct,
                     child: const Text('Post Product to Marketplace'),

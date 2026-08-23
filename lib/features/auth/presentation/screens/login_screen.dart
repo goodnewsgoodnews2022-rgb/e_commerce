@@ -27,7 +27,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  /// Sign In and Navigate directly to Home Page
+  /// Sign In and Navigate directly to Main Page
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -40,8 +40,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (mounted) {
-        // Navigate to Home Page and clear history stack
-        Navigator.pushReplacementNamed(context, '/home');
+        // Updated target route to '/main' to resolve route generator error
+        Navigator.pushReplacementNamed(context, '/main');
       }
     } on AuthException catch (e) {
       _showSnackBar(e.message, isError: true);

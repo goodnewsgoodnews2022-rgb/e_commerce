@@ -1,135 +1,329 @@
-import 'package:flutter/material.dart';
-import 'create_store_payment_screen.dart';
+// // ignore_for_file: unnecessary_underscores, deprecated_member_use
 
-class StoresScreen extends StatelessWidget {
-  const StoresScreen({super.key});
+// import 'package:flutter/material.dart';
+// import 'package:letshop/features/stores/store_profile_screen.dart';
+// // UPDATE THIS IMPORT to match the actual path of your StoreProfileScreen file:
 
-  @override
-  Widget build(BuildContext context) {
-    const primaryPurple = Color(0xFF5E42C2);
 
-    return Scaffold(
-      backgroundColor: const Color(0xFFF9FAFC),
-      appBar: AppBar(
-        title: const Text('All Stores', style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold)),
-        centerTitle: true,
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black, size: 18),
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
-      body: Column(
-        children: [
-          // Search & Filter Bar
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Column(
-              children: [
-                TextField(
-                  decoration: InputDecoration(
-                    hintText: 'Search stores or products...',
-                    prefixIcon: const Icon(Icons.search, color: Colors.grey),
-                    filled: true,
-                    fillColor: Colors.white,
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _buildFilterChip('All', isSelected: true),
-                    _buildFilterChip('Nearby'),
-                    _buildFilterChip('Top Rated'),
-                    _buildFilterChip('New'),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
+// class MyStoreScreen extends StatelessWidget {
+//   const MyStoreScreen({super.key});
 
-          // Stores List
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                _buildStoreListTile('Tech Hub', 'Gadgets & Electronics', '4.8 (1.2k)', 'Lagos', Colors.black),
-                _buildStoreListTile('Zaara Store', 'Fashion & Accessories', '4.7 (890)', 'Abuja', Colors.black87),
-                _buildStoreListTile('Glow Beauty', 'Beauty & Skincare', '4.9 (1.5k)', 'Lagos', Colors.pink.shade300),
-                _buildStoreListTile('FurniHome', 'Home & Furniture', '4.6 (720)', 'Ibadan', Colors.brown),
-                _buildStoreListTile('GameVault', 'Gaming & Accessories', '4.8 (950)', 'PH', Colors.indigo),
-              ],
-            ),
-          ),
+//   static const Color primaryPurple = Color(0xFF5E42C2);
 
-          // Bottom Fixed "Create Your Store" Action Button
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: SizedBox(
-              width: double.infinity,
-              height: 52,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: primaryPurple,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                ),
-                icon: const Icon(Icons.storefront, color: Colors.white),
-                label: const Text('Create Your Store', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
-                onPressed: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateStoreWizardScreen()));
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+//   @override
+//   Widget build(BuildContext context) {
+//     // Safely extract arguments passed to this route
+//     final rawArgs = ModalRoute.of(context)?.settings.arguments;
+//     final Map<String, dynamic> storeData = (rawArgs is Map<String, dynamic>)
+//         ? rawArgs
+//         : <String, dynamic>{
+//             'name': 'Goodnews Gadgets',
+//             'handle': '@goodnewsgadgets',
+//           };
 
-  Widget _buildFilterChip(String label, {bool isSelected = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 8.0),
-      child: Chip(
-        label: Text(label, style: TextStyle(color: isSelected ? Colors.white : Colors.black87, fontSize: 12)),
-        backgroundColor: isSelected ? const Color(0xFF5E42C2) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-    );
-  }
+//     return Scaffold(
+//       backgroundColor: const Color(0xFFF8F9FC),
+//       drawer: const StoreDrawer(),
+//       appBar: AppBar(
+//         backgroundColor: primaryPurple,
+//         elevation: 0,
+//         iconTheme: const IconThemeData(color: Colors.white),
+//         title: const Text(
+//           'My Store',
+//           style: TextStyle(
+//             color: Colors.white,
+//             fontWeight: FontWeight.bold,
+//             fontSize: 18,
+//           ),
+//         ),
+//         actions: [
+//           IconButton(
+//             icon: const Icon(Icons.search, color: Colors.white),
+//             onPressed: () {},
+//           ),
+//           Stack(
+//             children: [
+//               IconButton(
+//                 icon: const Icon(Icons.notifications_none, color: Colors.white),
+//                 onPressed: () => Navigator.pushNamed(context, '/notifications'),
+//               ),
+//               Positioned(
+//                 right: 8,
+//                 top: 8,
+//                 child: Container(
+//                   padding: const EdgeInsets.all(4),
+//                   decoration: const BoxDecoration(
+//                     color: Colors.red,
+//                     shape: BoxShape.circle,
+//                   ),
+//                   child: const Text(
+//                     '8',
+//                     style: TextStyle(
+//                       color: Colors.white,
+//                       fontSize: 10,
+//                       fontWeight: FontWeight.bold,
+//                     ),
+//                   ),
+//                 ),
+//               ),
+//             ],
+//           ),
+//           Padding(
+//             padding: const EdgeInsets.only(right: 12.0),
+//             child: GestureDetector(
+//               onTap: () => Navigator.pushNamed(context, '/profile'),
+//               child: const CircleAvatar(
+//                 radius: 16,
+//                 backgroundColor: Colors.white24,
+//                 child: Icon(Icons.person, color: Colors.white, size: 20),
+//               ),
+//             ),
+//           ),
+//         ],
+//       ),
+//       body: StoreProfileScreen(store: storeData),
+//     );
+//   }
+// }
 
-  Widget _buildStoreListTile(String name, String category, String rating, String location, Color color) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ListTile(
-        contentPadding: const EdgeInsets.all(12),
-        leading: CircleAvatar(
-          radius: 26,
-          backgroundColor: color,
-          child: Text(name[0], style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        ),
-        title: Row(
-          children: [
-            Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-            const SizedBox(width: 4),
-            const Icon(Icons.verified, color: Colors.blue, size: 16),
-          ],
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: const [
-              CircleAvatar(radius: 3, backgroundColor: Colors.green),
-              SizedBox(width: 4),
-              Text('Online', style: TextStyle(color: Colors.green, fontSize: 11)),
-            ]),
-            Text(category, style: const TextStyle(color: Colors.grey, fontSize: 12)),
-            Text('⭐ $rating • $location', style: const TextStyle(fontSize: 11, color: Colors.black87)),
-          ],
-        ),
-      ),
-    );
-  }
-}
+// // Dedicated Store Drawer Component
+// class StoreDrawer extends StatelessWidget {
+//   const StoreDrawer({super.key});
+
+//   @override
+//   Widget build(BuildContext context) {
+//     return Drawer(
+//       child: Column(
+//         children: [
+//           UserAccountsDrawerHeader(
+//             decoration: const BoxDecoration(color: Color(0xFF5E42C2)),
+//             currentAccountPicture: const CircleAvatar(
+//               backgroundColor: Colors.white,
+//               child: Text(
+//                 'GG',
+//                 style: TextStyle(
+//                   color: Color(0xFF5E42C2),
+//                   fontWeight: FontWeight.bold,
+//                 ),
+//               ),
+//             ),
+//             accountName: const Text(
+//               'Goodnews Gadgets',
+//               style: TextStyle(fontWeight: FontWeight.bold),
+//             ),
+//             accountEmail: OutlinedButton.icon(
+//               onPressed: () {
+//                 Navigator.pop(context);
+//                 Navigator.pushNamed(
+//                   context,
+//                   '/store-profile',
+//                   arguments: <String, dynamic>{
+//                     'name': 'Goodnews Gadgets',
+//                     'handle': '@goodnewsgadgets',
+//                   },
+//                 );
+//               },
+//               icon: const Icon(Icons.open_in_new, size: 12, color: Colors.white),
+//               label: const Text(
+//                 'View Store',
+//                 style: TextStyle(color: Colors.white, fontSize: 10),
+//               ),
+//               style: OutlinedButton.styleFrom(
+//                 side: const BorderSide(color: Colors.white54),
+//                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+//               ),
+//             ),
+//           ),
+//           Expanded(
+//             child: ListView(
+//               padding: EdgeInsets.zero,
+//               children: [
+//                 _buildNavItem(
+//                   context,
+//                   Icons.dashboard_outlined,
+//                   'Dashboard',
+//                   '/seller-dashboard',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.shopping_bag_outlined,
+//                   'Products',
+//                   '/store-profile',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.shopping_cart_outlined,
+//                   'Orders',
+//                   '/store-orders',
+//                   badge: '12',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.people_outline,
+//                   'Customers',
+//                   '/customers',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.insights_outlined,
+//                   'Analytics',
+//                   '/store-analytics',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.inventory_2_outlined,
+//                   'Inventory',
+//                   '/store-inventory',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.attach_money_outlined,
+//                   'Sales & Profit',
+//                   '/sales-profit',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.campaign_outlined,
+//                   'Marketing',
+//                   '/advertising',
+//                   isNew: true,
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.local_offer_outlined,
+//                   'Discounts',
+//                   '/promotions',
+//                 ),
+//                 const Divider(),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.settings_outlined,
+//                   'Store Settings',
+//                   '/settings',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.badge_outlined,
+//                   'Staff',
+//                   '/staff',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.star_outline,
+//                   'Reviews',
+//                   '/reviews',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.account_balance_wallet_outlined,
+//                   'Payouts',
+//                   '/wallet',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.monetization_on_outlined,
+//                   'Withdrawals',
+//                   '/withdrawals',
+//                 ),
+//                 _buildNavItem(
+//                   context,
+//                   Icons.help_outline,
+//                   'Support',
+//                   '/help-support',
+//                 ),
+//               ],
+//             ),
+//           ),
+//           Container(
+//             margin: const EdgeInsets.all(12),
+//             padding: const EdgeInsets.all(12),
+//             decoration: BoxDecoration(
+//               color: const Color(0xFF5E42C2).withOpacity(0.08),
+//               borderRadius: BorderRadius.circular(12),
+//             ),
+//             child: Column(
+//               crossAxisAlignment: CrossAxisAlignment.start,
+//               children: [
+//                 const Text(
+//                   '👑 Upgrade Store',
+//                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+//                 ),
+//                 const SizedBox(height: 2),
+//                 const Text(
+//                   'Unlock more features and grow your business faster.',
+//                   style: TextStyle(fontSize: 10, color: Colors.grey),
+//                 ),
+//                 const SizedBox(height: 8),
+//                 SizedBox(
+//                   width: double.infinity,
+//                   child: ElevatedButton(
+//                     onPressed: () {},
+//                     style: ElevatedButton.styleFrom(
+//                       backgroundColor: const Color(0xFF5E42C2),
+//                       foregroundColor: Colors.white,
+//                     ),
+//                     child: const Text('Upgrade Now', style: TextStyle(fontSize: 10)),
+//                   ),
+//                 ),
+//               ],
+//             ),
+//           ),
+//         ],
+//       ),
+//     );
+//   }
+
+//   Widget _buildNavItem(
+//     BuildContext context,
+//     IconData icon,
+//     String title,
+//     String route, {
+//     String? badge,
+//     bool isNew = false,
+//   }) {
+//     return ListTile(
+//       leading: Icon(icon, size: 20),
+//       title: Text(title, style: const TextStyle(fontSize: 13)),
+//       trailing: Row(
+//         mainAxisSize: MainAxisSize.min,
+//         children: [
+//           if (badge != null)
+//             Container(
+//               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+//               decoration: BoxDecoration(
+//                 color: const Color(0xFF5E42C2),
+//                 borderRadius: BorderRadius.circular(10),
+//               ),
+//               child: Text(
+//                 badge,
+//                 style: const TextStyle(color: Colors.white, fontSize: 10),
+//               ),
+//             ),
+//           if (isNew)
+//             Container(
+//               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+//               decoration: BoxDecoration(
+//                 color: Colors.blue,
+//                 borderRadius: BorderRadius.circular(10),
+//               ),
+//               child: const Text(
+//                 'New',
+//                 style: TextStyle(color: Colors.white, fontSize: 9),
+//               ),
+//             ),
+//         ],
+//       ),
+//       onTap: () {
+//         Navigator.pop(context);
+//         Navigator.pushNamed(
+//           context,
+//           route,
+//           arguments: <String, dynamic>{
+//             'name': 'Goodnews Gadgets',
+//             'handle': '@goodnewsgadgets',
+//           },
+//         );
+//       },
+//     );
+//   }
+// }

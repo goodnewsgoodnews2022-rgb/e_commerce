@@ -2,15 +2,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:letshop/core/app_routes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// 1. Navigation & Theme
+// 1. Navigation, Theme, and App Routes
 import 'core/theme/app_theme.dart';
-import 'navigation/main_nav_screen.dart';
-
-// 2. Import your actual Auth screen files here (Adjust paths if different)
-import 'features/auth/presentation/screens/register_screen.dart';
-import 'features/auth/presentation/screens/login_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,13 +37,14 @@ class MarketHubApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
 
-      // Routes point to your imported Auth screen widgets
-      initialRoute: '/register',
-      routes: {
-        '/register': (context) => const RegisterScreen(),
-        '/login': (context) => const LoginScreen(),
-        '/home': (context) => const MainNavigationScreen(),
-      },
+      // Initial route set to Register screen (using route constant from AppRoutes)
+      initialRoute: AppRoutes.register,
+
+      // All static routes loaded cleanly from AppRoutes
+      routes: AppRoutes.getRoutes(),
+
+      // Handles dynamic routes like /store/:slug
+      onGenerateRoute: AppRoutes.onGenerateRoute,
     );
   }
 }

@@ -1,4 +1,4 @@
-// ignore_for_file: unnecessary_import, control_flow_in_finally, deprecated_member_use
+// ignore_for_file: use_build_context_synchronously, unnecessary_import, control_flow_in_finally, deprecated_member_use
 
 import 'dart:convert';
 import 'dart:typed_data';
@@ -8,6 +8,176 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:video_player/video_player.dart';
+
+// ================================================================
+//  PLACEHOLDER SCREENS (replace with your own implementations)
+// ================================================================
+
+class OrderScreen extends StatelessWidget {
+  final String storeId;
+  const OrderScreen({super.key, required this.storeId});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Orders')),
+      body: const Center(child: Text('Order list for this store')),
+    );
+  }
+}
+
+class EditStoreScreen extends StatelessWidget {
+  final String storeId;
+  const EditStoreScreen({super.key, required this.storeId});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Edit Store Profile')),
+      body: const Center(child: Text('Edit store details here')),
+    );
+  }
+}
+
+class StoreSettingsScreen extends StatelessWidget {
+  final String storeId;
+  const StoreSettingsScreen({super.key, required this.storeId});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Store Settings')),
+      body: const Center(child: Text('Store preferences & settings')),
+    );
+  }
+}
+
+class HelpSupportScreen extends StatelessWidget {
+  const HelpSupportScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Help & Support')),
+      body: const Center(child: Text('FAQ and support contact')),
+    );
+  }
+}
+
+// Owner’s message inbox – lists all conversations and allows replying
+class StoreInboxScreen extends StatefulWidget {
+  final String storeId;
+  final String storeName;
+  final String? storeImageUrl;
+
+  const StoreInboxScreen({
+    super.key,
+    required this.storeId,
+    required this.storeName,
+    this.storeImageUrl,
+  });
+
+  @override
+  State<StoreInboxScreen> createState() => _StoreInboxScreenState();
+}
+
+class _StoreInboxScreenState extends State<StoreInboxScreen> {
+  final SupabaseClient _supabase = Supabase.instance.client;
+  List<Map<String, dynamic>> _conversations = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadConversations();
+  }
+
+  Future<void> _loadConversations() async {
+    try {
+      // Get distinct users who sent messages to this store
+      final response = await _supabase
+          .from('store_messages')
+          .select('sender_id')
+          .eq('store_id', widget.storeId)
+          .neq('sender_id', _supabase.auth.currentUser!.id); // exclude owner
+      final userIds = response.map((e) => e['sender_id'] as String).toSet().toList();
+
+      // For each user, get latest message
+      List<Map<String, dynamic>> convos = [];
+      for (var uid in userIds) {
+        final lastMsg = await _supabase
+            .from('store_messages')
+            .select('message, created_at')
+            .eq('store_id', widget.storeId)
+            .eq('sender_id', uid)
+            .order('created_at', ascending: false)
+            .limit(1)
+            .single();
+        // Get user profile (name, avatar) – you may have a users table
+        // For now, we just use the user ID
+        convos.add({
+          'user_id': uid,
+          'last_message': lastMsg['message'] ?? '',
+          'last_time': lastMsg['created_at'],
+        });
+      }
+      setState(() {
+        _conversations = convos;
+        _loading = false;
+      });
+    } catch (e) {
+      setState(() => _loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Could not load messages: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Messages for ${widget.storeName}'),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _conversations.isEmpty
+              ? const Center(child: Text('No messages yet.'))
+              : ListView.builder(
+                  itemCount: _conversations.length,
+                  itemBuilder: (ctx, index) {
+                    final convo = _conversations[index];
+                    return ListTile(
+                      leading: const CircleAvatar(child: Icon(Icons.person)),
+                      title: Text('User ${convo['user_id']}'),
+                      subtitle: Text(convo['last_message'] ?? ''),
+                      trailing: Text(
+                        convo['last_time']?.toString().substring(0, 10) ?? '',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      onTap: () {
+                        // Open individual chat with that user
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreMessageScreen(
+                              storeId: widget.storeId,
+                              storeName: widget.storeName,
+                              ownerId: convo['user_id'], // the customer
+                              storeImageUrl: widget.storeImageUrl,
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+// ================================================================
+//  PRODUCT CLASS
+// ================================================================
 
 class Product {
   final String id;
@@ -119,6 +289,10 @@ class Product {
     );
   }
 }
+
+// ================================================================
+//  MAIN STORE SCREEN
+// ================================================================
 
 class StoreScreen extends StatefulWidget {
   final bool isOwner;
@@ -723,7 +897,7 @@ class _StoreScreenState extends State<StoreScreen> {
   }
 
   // ============================================================
-  // MESSAGE STORE
+  // MESSAGE STORE (for customers)
   // ============================================================
 
   Future<void> _messageStore() async {
@@ -837,6 +1011,29 @@ class _StoreScreenState extends State<StoreScreen> {
                     },
                   ),
 
+                  // NEW: Messages (for owner to see inbox)
+                  if (widget.isOwner)
+                    _drawerItem(
+                      icon: Icons.chat_bubble_outline,
+                      title: 'Messages',
+                      subtitle: 'Customer conversations',
+                      onTap: () {
+                        Navigator.pop(context);
+                        if (_storeId != null) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => StoreInboxScreen(
+                                storeId: _storeId!,
+                                storeName: _storeName,
+                                storeImageUrl: _storeImageUrl,
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+
                   _drawerItem(
                     icon: Icons.shopping_cart_outlined,
                     title: 'Cart',
@@ -855,21 +1052,21 @@ class _StoreScreenState extends State<StoreScreen> {
                     },
                   ),
 
+                  // ORDERS → OrderScreen
                   _drawerItem(
                     icon: Icons.receipt_long_outlined,
                     title: 'Orders',
                     subtitle: 'Manage store orders',
                     onTap: () {
                       Navigator.pop(context);
-
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Orders page will open here.',
+                      if (_storeId != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => OrderScreen(storeId: _storeId!),
                           ),
-                        ),
-                      );
+                        );
+                      }
                     },
                   ),
 
@@ -959,61 +1156,56 @@ class _StoreScreenState extends State<StoreScreen> {
                     },
                   ),
 
+                  // EDIT STORE → EditStoreScreen (store profile)
                   if (widget.isOwner)
                     _drawerItem(
                       icon: Icons.edit_outlined,
                       title: 'Edit Store',
-                      subtitle:
-                          'Update store information',
+                      subtitle: 'Update store information',
                       onTap: () {
                         Navigator.pop(context);
-
-                        ScaffoldMessenger.of(context)
-                            .showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Store editing page will open here.',
+                        if (_storeId != null) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => EditStoreScreen(storeId: _storeId!),
                             ),
-                          ),
-                        );
+                          );
+                        }
                       },
                     ),
 
                   const Divider(height: 24),
 
+                  // STORE SETTINGS → StoreSettingsScreen
                   _drawerItem(
                     icon: Icons.settings_outlined,
                     title: 'Store Settings',
-                    subtitle:
-                        'Manage store preferences',
+                    subtitle: 'Manage store preferences',
                     onTap: () {
                       Navigator.pop(context);
-
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Store settings will open here.',
+                      if (_storeId != null) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => StoreSettingsScreen(storeId: _storeId!),
                           ),
-                        ),
-                      );
+                        );
+                      }
                     },
                   ),
 
+                  // HELP & SUPPORT → HelpSupportScreen
                   _drawerItem(
                     icon: Icons.help_outline,
                     title: 'Help & Support',
-                    subtitle:
-                        'Get help with your store',
+                    subtitle: 'Get help with your store',
                     onTap: () {
                       Navigator.pop(context);
-
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(
-                        const SnackBar(
-                          content: Text(
-                            'Help & Support will open here.',
-                          ),
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const HelpSupportScreen(),
                         ),
                       );
                     },
@@ -2827,16 +3019,14 @@ class _StoreScreenState extends State<StoreScreen> {
                           child:
                               OutlinedButton.icon(
                             onPressed: () {
-                              ScaffoldMessenger.of(
-                                      context)
-                                  .showSnackBar(
-                                const SnackBar(
-                                  content:
-                                      Text(
-                                    'Store editing page will open here.',
+                              if (_storeId != null) {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => EditStoreScreen(storeId: _storeId!),
                                   ),
-                                ),
-                              );
+                                );
+                              }
                             },
                             icon:
                                 const Icon(
@@ -3380,7 +3570,7 @@ class _StoreScreenState extends State<StoreScreen> {
 }
 
 // ================================================================
-// STORE MESSAGE SCREEN
+// STORE MESSAGE SCREEN (individual chat)
 // ================================================================
 
 class StoreMessageScreen

@@ -1,3 +1,5 @@
+// ignore_for_file: unused_import
+
 import 'package:flutter/material.dart';
 import 'package:letshop/features/screens/profile_screen.dart';
 
@@ -32,7 +34,7 @@ import 'package:letshop/features/chat/presentation/screens/chat_list_screen.dart
 import 'package:letshop/features/discover/presentation/screens/discover_screen.dart';
 
 // Account
-import 'package:letshop/features/screens/my_orders_screen.dart';
+import 'package:letshop/features/screens/my_orders_screen.dart' hide OrderScreen;
 import 'package:letshop/features/screens/favorites_screen.dart';
 import 'package:letshop/features/screens/notifications_screen.dart';
 
@@ -44,7 +46,7 @@ import 'package:letshop/features/screens/wallet_screen.dart';
 import 'package:letshop/features/screens/advertising_screen.dart';
 import 'package:letshop/features/screens/promotions_screen.dart';
 import 'package:letshop/features/screens/settings_screen.dart';
-import 'package:letshop/features/screens/help_support_screen.dart';
+import 'package:letshop/features/screens/help_support_screen.dart' hide HelpSupportScreen;
 import 'package:letshop/features/screens/affiliate_screen.dart';
 
 class AppRoutes {
@@ -166,6 +168,9 @@ class AppRoutes {
       discover: (context) => const DiscoverScreen(),
 
       chatList: (context) => const ChatListScreen(),
+
+      // Legacy messages route.
+      '/messages': (context) => const ChatListScreen(),
 
       allStores: (context) => const AllStoresScreen(),
 

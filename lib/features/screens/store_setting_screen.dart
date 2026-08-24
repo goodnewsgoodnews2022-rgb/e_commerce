@@ -4,7 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 class StoreSettingScreen extends StatefulWidget {
   final String storeId;
 
-  const StoreSettingScreen({super.key, required this.storeId});
+  const StoreSettingScreen({super.key, required this.storeId, required String storeName});
 
   @override
   State<StoreSettingScreen> createState() => _StoreSettingScreenState();

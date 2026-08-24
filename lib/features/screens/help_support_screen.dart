@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 class HelpSupportScreen extends StatelessWidget {
-  const HelpSupportScreen({super.key});
+  const HelpSupportScreen({super.key, required String storeId, required String storeName});
 
   @override
   Widget build(BuildContext context) {

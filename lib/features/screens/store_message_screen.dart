@@ -47,7 +47,7 @@ class StoreMessageScreen extends StatelessWidget {
       senderId: user.id,
       receiverId: ownerId,
       storeName: storeName,
-      otherUserName: 'Store Owner', // could be replaced with owner's name
+      otherUserName: 'Store Owner',
       otherUserImageUrl: storeImageUrl,
     );
   }
@@ -88,17 +88,19 @@ class _InboxScreenState extends State<_InboxScreen> {
   Future<void> _fetchConversations() async {
     setState(() => _isLoading = true);
     try {
-      // Get all messages for this store where the owner is either sender or receiver.
       final response = await _supabase
           .from('store_messages')
-          .select(
-              'sender_id, receiver_id, content, created_at, sender:users!sender_id(first_name, last_name)')
-          .or(
-              'store_id.eq.${widget.storeId},and(sender_id.eq.${widget.ownerId},receiver_id.neq.${widget.ownerId}),and(receiver_id.eq.${widget.ownerId},sender_id.neq.${widget.ownerId})')
+          .select('''
+            sender_id,
+            receiver_id,
+            message,
+            created_at,
+            sender:users!sender_id(first_name, last_name)
+          ''')
+          .eq('store_id', widget.storeId)
           .order('created_at', ascending: false);
 
-      // Extract unique conversation partners (the customer)
-      Map<String, Map<String, dynamic>> uniqueCustomers = {};
+      final Map<String, Map<String, dynamic>> uniqueCustomers = {};
       for (var msg in response) {
         final senderId = msg['sender_id'] as String;
         final receiverId = msg['receiver_id'] as String;
@@ -114,7 +116,7 @@ class _InboxScreenState extends State<_InboxScreen> {
           uniqueCustomers[otherId] = {
             'user_id': otherId,
             'name': name.isEmpty ? 'Customer' : name,
-            'last_message': msg['content'] ?? '',
+            'last_message': msg['message'] ?? '',
             'last_time': msg['created_at'],
           };
         }
@@ -247,39 +249,21 @@ class _ChatScreenState extends State<_ChatScreen> {
   final List<Map<String, dynamic>> _messages = [];
   bool _isLoading = true;
   bool _isSending = false;
-
-  late final Stream<List<Map<String, dynamic>>> _messageStream;
+  RealtimeChannel? _channel;
 
   @override
   void initState() {
     super.initState();
     _fetchMessages();
-    _subscribeToMessages();
+    _subscribeToRealtime();
   }
 
-  void _subscribeToMessages() {
-    _messageStream = _supabase
-        .from('store_messages')
-        .stream(primaryKey: ['id'])
-        .eq('store_id', widget.storeId)
-        .order('created_at', ascending: true);
-
-    _messageStream.listen((data) {
-      if (mounted) {
-        final newMessages = data.where((message) {
-          final isOutgoing = message['sender_id'] == widget.senderId &&
-              message['receiver_id'] == widget.receiverId;
-          final isIncoming = message['sender_id'] == widget.receiverId &&
-              message['receiver_id'] == widget.senderId;
-          return isOutgoing || isIncoming;
-        }).toList();
-        setState(() {
-          _messages.clear();
-          _messages.addAll(newMessages);
-        });
-        _scrollToBottom();
-      }
-    });
+  @override
+  void dispose() {
+    _channel?.unsubscribe();
+    _messageController.dispose();
+    _scrollController.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchMessages() async {
@@ -288,13 +272,20 @@ class _ChatScreenState extends State<_ChatScreen> {
       final response = await _supabase
           .from('store_messages')
           .select('*')
-          .or(
-              'store_id.eq.${widget.storeId},and(sender_id.eq.${widget.senderId},receiver_id.eq.${widget.receiverId}),and(sender_id.eq.${widget.receiverId},receiver_id.eq.${widget.senderId})')
+          .eq('store_id', widget.storeId)
           .order('created_at', ascending: true);
+
+      final filtered = response.where((msg) {
+        final isOutgoing = msg['sender_id'] == widget.senderId &&
+            msg['receiver_id'] == widget.receiverId;
+        final isIncoming = msg['sender_id'] == widget.receiverId &&
+            msg['receiver_id'] == widget.senderId;
+        return isOutgoing || isIncoming;
+      }).toList();
 
       setState(() {
         _messages.clear();
-        _messages.addAll(List<Map<String, dynamic>>.from(response));
+        _messages.addAll(List<Map<String, dynamic>>.from(filtered));
       });
       _scrollToBottom();
     } catch (e) {
@@ -308,6 +299,37 @@ class _ChatScreenState extends State<_ChatScreen> {
     }
   }
 
+  void _subscribeToRealtime() {
+    _channel = _supabase
+        .channel('store_messages_${widget.storeId}')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.insert,
+          schema: 'public',
+          table: 'store_messages',
+          filter: PostgresChangeFilter(
+            type: PostgresChangeFilterType.eq,
+            column: 'store_id',
+            value: widget.storeId,
+          ),
+          callback: (payload) {
+            final newMsg = payload.newRecord;
+            final isOutgoing = newMsg['sender_id'] == widget.senderId &&
+                newMsg['receiver_id'] == widget.receiverId;
+            final isIncoming = newMsg['sender_id'] == widget.receiverId &&
+                newMsg['receiver_id'] == widget.senderId;
+            if (isOutgoing || isIncoming) {
+              if (mounted) {
+                setState(() {
+                  _messages.add(newMsg);
+                });
+                _scrollToBottom();
+              }
+            }
+          },
+        )
+        .subscribe();
+  }
+
   Future<void> _sendMessage() async {
     final content = _messageController.text.trim();
     if (content.isEmpty || _isSending) return;
@@ -315,11 +337,12 @@ class _ChatScreenState extends State<_ChatScreen> {
     setState(() => _isSending = true);
 
     try {
+      // Use 'message' column (not 'content')
       await _supabase.from('store_messages').insert({
         'store_id': widget.storeId,
         'sender_id': widget.senderId,
         'receiver_id': widget.receiverId,
-        'content': content,
+        'message': content,                  // <-- FIXED column name
         'created_at': DateTime.now().toIso8601String(),
       });
 
@@ -348,16 +371,8 @@ class _ChatScreenState extends State<_ChatScreen> {
   }
 
   @override
-  void dispose() {
-    _messageController.dispose();
-    _scrollController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final user = _supabase.auth.currentUser;
-    final isSender = (senderId) => senderId == user?.id;
 
     return Scaffold(
       appBar: AppBar(
@@ -401,7 +416,17 @@ class _ChatScreenState extends State<_ChatScreen> {
                 ? const Center(child: CircularProgressIndicator())
                 : _messages.isEmpty
                     ? const Center(
-                        child: Text('No messages yet. Say hello!'),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.chat_bubble_outline, size: 48, color: Colors.grey),
+                            SizedBox(height: 12),
+                            Text(
+                              'No messages yet. Say hello!',
+                              style: TextStyle(color: Colors.grey),
+                            ),
+                          ],
+                        ),
                       )
                     : ListView.builder(
                         controller: _scrollController,
@@ -445,9 +470,10 @@ class _ChatScreenState extends State<_ChatScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    msg['content'] ?? '',
+                                    msg['message'] ?? '',  // <-- FIXED column name
                                     style: TextStyle(
                                       color: sentByMe ? Colors.white : null,
+                                      fontSize: 15,
                                     ),
                                   ),
                                   const SizedBox(height: 4),

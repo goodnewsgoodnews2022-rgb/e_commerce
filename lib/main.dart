@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:letshop/core/app_routes.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// 1. Navigation, Theme, and App Routes
 import 'core/theme/app_theme.dart';
 
 void main() async {
@@ -20,8 +19,7 @@ void main() async {
 
   await Supabase.initialize(
     url: 'https://nboeoghmkpbmlthbjfor.supabase.co',
-    anonKey:
-        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5ib2VvZ2hta3BibWx0aGJqZm9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTkwNzQsImV4cCI6MjEwMTA3NTA3NH0.ZpZ5RF9QcfIr3yvVZLuiX9mtWwVvBnbOOhmPpAV347A',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5ib2VvZ2hta3BibWx0aGJqZm9yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODU0OTkwNzQsImV4cCI6MjEwMTA3NTA3NH0.ZpZ5RF9QcfIr3yvVZLuiX9mtWwVvBnbOOhmPpAV347A',
   );
 
   runApp(const MarketHubApp());
@@ -32,18 +30,14 @@ class MarketHubApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseTheme = AppTheme.lightTheme;
+
     return MaterialApp(
       title: 'MarketHub Social Commerce',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-
-      // Initial route set to Register screen (using route constant from AppRoutes)
+      theme: baseTheme,
       initialRoute: AppRoutes.register,
-
-      // All static routes loaded cleanly from AppRoutes
       routes: AppRoutes.getRoutes(),
-
-      // Handles dynamic routes like /store/:slug
       onGenerateRoute: AppRoutes.onGenerateRoute,
     );
   }

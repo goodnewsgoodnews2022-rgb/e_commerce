@@ -287,7 +287,9 @@ class _AllStoresScreenState extends State<AllStoresScreen> {
           Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (context) => StoreProfileScreen(store: store),
+              builder: (context) => StoreProfileScreen(
+                storeId: store['id'],
+              ),
             ),
           );
         },

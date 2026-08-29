@@ -1,6 +1,7 @@
-// ignore_for_file: unused_import
+// ignore_for_file: equal_keys_in_map, unused_import
 
 import 'package:flutter/material.dart';
+import 'package:letshop/features/profile/presentation/screens/profile_screen.dart';
 import 'package:letshop/features/screens/profile_screen.dart';
 
 // Store screens
@@ -9,7 +10,7 @@ import 'package:letshop/features/stores/all_stores_screen.dart';
 import 'package:letshop/features/stores/presentation/screens/create_store_payment_screen.dart';
 import 'package:letshop/features/stores/public_store_screen.dart';
 import 'package:letshop/features/stores/store_profile_screen.dart';
-import 'package:letshop/features/stores/store_analytics_screen.dart';
+import 'package:letshop/features/stores/store_analytics_screen.dart' hide StoreAnalyticsScreen, OrderScreen;
 import 'package:letshop/features/stores/store_inventory_screen.dart';
 import 'package:letshop/features/stores/store_orders_screen.dart';
 
@@ -211,7 +212,22 @@ class AppRoutes {
 
       storeOrders: (context) => const StoreOrdersScreen(),
 
-      storeAnalytics: (context) => const StoreAnalyticsScreen(),
+      storeAnalytics: (context) {
+        final arguments = ModalRoute.of(context)?.settings.arguments;
+        final storeId = arguments as String?;
+
+        if (storeId == null) {
+          return const Scaffold(
+            body: Center(
+              child: Text('Store ID was not provided.'),
+            ),
+          );
+        }
+
+        return StoreAnalyticsScreen(
+          storeId: storeId,
+        );
+      },
 
       storeInventory: (context) => const StoreInventoryScreen(),
 
@@ -221,17 +237,18 @@ class AppRoutes {
 
       storeProfile: (context) {
         final arguments = ModalRoute.of(context)?.settings.arguments;
+        final storeId = arguments as String?;
 
-        if (arguments == null) {
+        if (storeId == null) {
           return const Scaffold(
             body: Center(
-              child: Text('Store information was not provided.'),
+              child: Text('Store ID was not provided.'),
             ),
           );
         }
 
         return StoreProfileScreen(
-          store: arguments as dynamic,
+          storeId: storeId,
         );
       },
 
@@ -240,6 +257,7 @@ class AppRoutes {
       // ----------------------------------------------------------
 
       profile: (context) => const ProfileScreen(),
+      '/profile': (context) => const UserProfileScreen(),
 
       myOrders: (context) {
         final arguments = ModalRoute.of(context)?.settings.arguments;

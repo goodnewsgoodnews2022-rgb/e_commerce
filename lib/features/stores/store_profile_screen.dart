@@ -1,25 +1,40 @@
-// ignore_for_file: deprecated_member_use
+// store_profile_screen.dart
+// ignore_for_file: deprecated_member_use, use_build_context_synchronously
 
 import 'package:flutter/material.dart';
-import 'package:letshop/features/cart/presentation/screens/cart_screen.dart';
+import 'package:letshop/features/screens/store_message_screen.dart';
+import 'package:letshop/features/screens/store_screen.dart' hide StoreMessageScreen; // Import Product, ProductDetailsScreen
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class StoreProfileScreen extends StatefulWidget {
-  final Map<String, dynamic> store;
+  final String storeId;
 
-  const StoreProfileScreen({super.key, required this.store});
+  const StoreProfileScreen({super.key, required this.storeId});
 
   @override
   State<StoreProfileScreen> createState() => _StoreProfileScreenState();
 }
 
-class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTickerProviderStateMixin {
+class _StoreProfileScreenState extends State<StoreProfileScreen>
+    with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  final SupabaseClient _supabase = Supabase.instance.client;
+
+  Map<String, dynamic>? _store;
+  List<Product> _products = [];
+  bool _isLoading = true;
   bool _isFollowing = false;
+  bool _isFollowLoading = false;
+  int _followersCount = 0;
+  String? _errorMessage;
+  String? _currentUserId;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _currentUserId = _supabase.auth.currentUser?.id;
+    _loadStoreData();
   }
 
   @override
@@ -28,23 +43,180 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
     super.dispose();
   }
 
+  Future<void> _loadStoreData() async {
+    setState(() => _isLoading = true);
+    try {
+      final storeResponse = await _supabase
+          .from('stores')
+          .select('''
+            id, store_name, location, rating, store_image_url, cover_image_url,
+            followers_count, description, phone, email, owner_id
+          ''')
+          .eq('id', widget.storeId)
+          .single();
+
+      _store = storeResponse;
+      _followersCount = storeResponse['followers_count'] ?? 0;
+
+      // Fetch products using the shared Product.fromMap
+      final productResponse = await _supabase
+          .from('products')
+          .select()
+          .eq('store_id', widget.storeId)
+          .eq('is_active', true)
+          .order('created_at', ascending: false);
+
+      final products = List<Map<String, dynamic>>.from(productResponse)
+          .map((item) => Product.fromMap(item))
+          .toList();
+
+      setState(() {
+        _products = products;
+        _isLoading = false;
+      });
+
+      // Check follow status
+      if (_currentUserId != null && _currentUserId != _store?['owner_id']) {
+        final followCheck = await _supabase
+            .from('store_followers')
+            .select('id')
+            .eq('store_id', widget.storeId)
+            .eq('user_id', _currentUserId!)
+            .maybeSingle();
+
+        if (followCheck != null) {
+          setState(() => _isFollowing = true);
+        }
+      }
+    } catch (e) {
+      setState(() {
+        _errorMessage = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  // ---- Follow / Unfollow ----
+  Future<void> _toggleFollow() async {
+    if (_currentUserId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please log in to follow this store.')),
+      );
+      return;
+    }
+    if (_store == null) return;
+    if (_currentUserId == _store!['owner_id']) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You cannot follow your own store.')),
+      );
+      return;
+    }
+    if (_isFollowLoading) return;
+
+    setState(() => _isFollowLoading = true);
+
+    try {
+      if (_isFollowing) {
+        await _supabase
+            .from('store_followers')
+            .delete()
+            .eq('store_id', widget.storeId)
+            .eq('user_id', _currentUserId!);
+        await _supabase
+            .from('stores')
+            .update({'followers_count': _followersCount - 1})
+            .eq('id', widget.storeId);
+        setState(() {
+          _isFollowing = false;
+          _followersCount--;
+        });
+      } else {
+        await _supabase.from('store_followers').insert({
+          'store_id': widget.storeId,
+          'user_id': _currentUserId!,
+        });
+        await _supabase
+            .from('stores')
+            .update({'followers_count': _followersCount + 1})
+            .eq('id', widget.storeId);
+        setState(() {
+          _isFollowing = true;
+          _followersCount++;
+        });
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update follow: $e')),
+      );
+    } finally {
+      setState(() => _isFollowLoading = false);
+    }
+  }
+
+  // ---- Chat ----
+  void _openChat() {
+    if (_store == null) return;
+    final ownerId = _store!['owner_id']?.toString() ?? '';
+    final storeName = _store!['store_name'] ?? 'Store';
+    final storeImage = _store!['store_image_url'];
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StoreMessageScreen(
+          storeId: widget.storeId,
+          storeName: storeName,
+          ownerId: ownerId,
+          storeImageUrl: storeImage,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     const primaryPurple = Color(0xFF5E42C2);
 
-    final String storeName = widget.store['store_name'] ?? widget.store['name'] ?? 'Unnamed Store';
-    final String location = widget.store['location'] ?? widget.store['location_city'] ?? 'Location not available';
-    final String description = widget.store['description'] ?? 'No store description provided.';
-    final String? bannerUrl = widget.store['banner_url'];
-    final String? logoUrl = widget.store['logo_url'] ?? widget.store['avatar_url'];
-    final String phone = widget.store['phone'] ?? widget.store['phone_number'] ?? 'Not provided';
-    final String email = widget.store['email'] ?? 'Not provided';
+    if (_isLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_errorMessage != null || _store == null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 60, color: Colors.red),
+              const SizedBox(height: 16),
+              Text('Error: ${_errorMessage ?? 'Store not found'}'),
+              const SizedBox(height: 20),
+              ElevatedButton(
+                onPressed: _loadStoreData,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final store = _store!;
+    final storeName = store['store_name'] ?? 'Unnamed Store';
+    final location = store['location'] ?? 'Location not available';
+    final description = store['description'] ?? 'No store description provided.';
+    final bannerUrl = store['cover_image_url'];
+    final logoUrl = store['store_image_url'];
+    final phone = store['phone'] ?? 'Not provided';
+    final email = store['email'] ?? 'Not provided';
+    final rating = (store['rating'] ?? 0.0).toDouble();
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F9FA),
       body: CustomScrollView(
         slivers: [
-          // Banner App Bar
+          // ---- Banner App Bar ----
           SliverAppBar(
             expandedHeight: 200,
             pinned: true,
@@ -83,12 +255,12 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
             ),
           ),
 
-          // Main Profile Body Content
+          // ---- Main Profile Body ----
           SliverToBoxAdapter(
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                // Background Card Container
+                // Background Card
                 Container(
                   margin: const EdgeInsets.only(top: 45),
                   padding: const EdgeInsets.fromLTRB(16, 55, 16, 24),
@@ -99,7 +271,7 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Store Name & Verification Badge
+                      // Store Name & Verification
                       Row(
                         children: [
                           Flexible(
@@ -118,44 +290,47 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
                         ],
                       ),
                       const SizedBox(height: 2),
-
-                      // Location
                       Text(
                         location,
                         style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                       ),
                       const SizedBox(height: 8),
 
-                      // Rating & Followers Summary
+                      // Rating & Followers
                       Row(
                         children: [
                           const Icon(Icons.star_rounded, color: Colors.amber, size: 18),
                           const SizedBox(width: 4),
-                          const Text('4.8', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          Text(
+                            rating.toStringAsFixed(1),
+                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                          ),
                           const SizedBox(width: 4),
                           Text(
-                            '(1.2k reviews)  •  2.5k Followers',
+                            '(1.2k reviews)  •  $_followersCount Followers',
                             style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                           ),
                         ],
                       ),
                       const SizedBox(height: 20),
 
-                      // Action Buttons (Follow / Chat)
+                      // Follow & Chat Buttons
                       Row(
                         children: [
                           Expanded(
                             child: SizedBox(
                               height: 44,
                               child: ElevatedButton.icon(
-                                onPressed: () => setState(() => _isFollowing = !_isFollowing),
+                                onPressed: _isFollowLoading ? null : _toggleFollow,
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: _isFollowing ? Colors.grey.shade200 : primaryPurple,
                                   foregroundColor: _isFollowing ? Colors.black : Colors.white,
                                   elevation: 0,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                 ),
-                                icon: Icon(_isFollowing ? Icons.check : Icons.person_add_outlined, size: 18),
+                                icon: _isFollowLoading
+                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                                    : Icon(_isFollowing ? Icons.check : Icons.person_add_outlined, size: 18),
                                 label: Text(_isFollowing ? 'Following' : 'Follow', style: const TextStyle(fontWeight: FontWeight.bold)),
                               ),
                             ),
@@ -165,7 +340,7 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
                             child: SizedBox(
                               height: 44,
                               child: OutlinedButton.icon(
-                                onPressed: () {},
+                                onPressed: _openChat,
                                 style: OutlinedButton.styleFrom(
                                   side: BorderSide(color: Colors.grey.shade300),
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -204,26 +379,27 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
                       ),
                       const SizedBox(height: 20),
 
-                      // About Store
-                      const Text('About Store', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                      const SizedBox(height: 6),
-                      Text(
-                        description,
-                        style: TextStyle(color: Colors.grey.shade700, fontSize: 13, height: 1.4),
+                      // ---- TabBarView ----
+                      SizedBox(
+                        height: 400, // adjust as needed
+                        child: TabBarView(
+                          controller: _tabController,
+                          children: [
+                            // Store tab
+                            _buildStoreTab(description, phone, email),
+                            // Products tab
+                            _buildProductsTab(),
+                            // Posts tab (placeholder)
+                            const Center(child: Text('Posts coming soon')),
+                            // Reviews tab (placeholder)
+                            const Center(child: Text('Reviews coming soon')),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 24),
 
-                      // Shop Info Section
-                      const Text('Shop Info', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                      const SizedBox(height: 12),
-                      _buildInfoRow(Icons.access_time_outlined, 'Open', '9:00 AM – 8:00 PM'),
-                      _buildInfoRow(Icons.chat_outlined, 'Response time', 'Typically replies in 5 mins'),
-                      _buildInfoRow(Icons.phone_outlined, 'Phone', phone),
-                      _buildInfoRow(Icons.email_outlined, 'Email', email),
+                      const SizedBox(height: 16),
 
-                      const SizedBox(height: 28),
-
-                      // View Products Button (Navigates directly to CartScreen)
+                      // ---- View Products Button (switches to Products tab) ----
                       SizedBox(
                         width: double.infinity,
                         height: 50,
@@ -234,10 +410,7 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
                             elevation: 0,
                           ),
                           onPressed: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => const CartScreen()),
-                            );
+                            _tabController.animateTo(1); // switch to Products tab
                           },
                           child: const Text(
                             'View Products',
@@ -249,7 +422,7 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
                   ),
                 ),
 
-                // Profile Avatar Overlapping Banner
+                // ---- Profile Avatar Overlap ----
                 Positioned(
                   top: 0,
                   left: 16,
@@ -284,6 +457,96 @@ class _StoreProfileScreenState extends State<StoreProfileScreen> with SingleTick
           ),
         ],
       ),
+    );
+  }
+
+  // ---- Store Tab Content ----
+  Widget _buildStoreTab(String description, String phone, String email) {
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('About Store', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 6),
+          Text(
+            description,
+            style: TextStyle(color: Colors.grey.shade700, fontSize: 13, height: 1.4),
+          ),
+          const SizedBox(height: 24),
+          const Text('Shop Info', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+          const SizedBox(height: 12),
+          _buildInfoRow(Icons.access_time_outlined, 'Open', '9:00 AM – 8:00 PM'),
+          _buildInfoRow(Icons.chat_outlined, 'Response time', 'Typically replies in 5 mins'),
+          _buildInfoRow(Icons.phone_outlined, 'Phone', phone),
+          _buildInfoRow(Icons.email_outlined, 'Email', email),
+        ],
+      ),
+    );
+  }
+
+  // ---- Products Tab (now with onTap to ProductDetailsScreen) ----
+  Widget _buildProductsTab() {
+    if (_products.isEmpty) {
+      return const Center(
+        child: Text('No products available in this store.'),
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 180,
+        childAspectRatio: 0.65,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+      ),
+      itemCount: _products.length,
+      itemBuilder: (context, index) {
+        final product = _products[index];
+        return GestureDetector(
+          onTap: () {
+            // Navigate to ProductDetailsScreen (shared from store_screen.dart)
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => ProductDetailsScreen(product: product),
+              ),
+            );
+          },
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: product.imageUrl != null && product.imageUrl!.isNotEmpty
+                      ? Image.network(product.imageUrl!, fit: BoxFit.cover, width: double.infinity)
+                      : Container(color: Colors.grey.shade200, child: const Icon(Icons.image, color: Colors.grey)),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        product.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '₦${product.price.toStringAsFixed(2)}',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Color(0xFF5E42C2)),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
